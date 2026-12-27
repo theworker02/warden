@@ -150,6 +150,25 @@ class PromotionTest(unittest.TestCase):
             self.change('record', outcome='posted', receipt='https://twitter.com/i/status/123?s=1')
         self.assertEqual(self.platform.calls, [])
 
+    def test_youtube_receipts_deduplicate_across_campaigns_and_url_forms(self):
+        self.change('record', 'youtube', outcome='posted',
+                    receipt='https://www.youtube.com/watch?v=Example0001')
+        self.key = self.service.create('sample', 'Second launch', channels=['youtube'])
+        for link in ('https://youtu.be/Example0001', 'https://www.youtube.com/shorts/Example0001'):
+            with self.subTest(link=link):
+                with self.assertRaises(ValueError):
+                    self.change('record', 'youtube', outcome='posted', receipt=link)
+                self.assertEqual(self.post('youtube')['stage'], 'draft')
+                self.assertEqual(self.post('youtube')['receipt'], '')
+
+        self.change('save', 'youtube', values=['New title', 'New description'], assets=[])
+        self.assertEqual(self.post('youtube')['fields'][0][1], 'New title')
+        other = 'https://youtu.be/Example0002'
+        self.change('record', 'youtube', outcome='posted', receipt=other)
+        self.assertEqual(self.post('youtube')['stage'], 'posted')
+        self.assertEqual(self.post('youtube')['receipt'], other)
+        self.assertEqual(self.platform.calls, [])
+
     def test_link_verification(self):
         for link in ('https://x.com.example.org/test/status/123', 'http://x.com/i/status/123',
                      'https://someone@x.com/i/status/123','https://x.com/'):
